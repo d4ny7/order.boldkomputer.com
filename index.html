@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bold Komputer — Sistem Pencatatan Order Servis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0d1117;
+    --board:#121823;
+    --board-raised:#161e2c;
+    --line:#243042;
+    --line-soft:#1b2433;
+    --circuit:#2dd881;
+    --circuit-dim:#1d8c57;
+    --amber:#f5a623;
+    --red:#ef5e5e;
+    --text:#e7ecf3;
+    --text-dim:#8a96a8;
+    --text-faint:#566275;
+    --paper:#f3efe3;
+    --paper-ink:#1a1a1a;
+    --radius:10px;
+    --display: 'Space Grotesk', sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+    --body: 'Inter', sans-serif;
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--body);
+    min-height:100vh;
+    position:relative;
+    overflow-x:hidden;
+  }
+
+  /* circuit background texture */
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    background-image:
+      linear-gradient(var(--line-soft) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line-soft) 1px, transparent 1px);
+    background-size:42px 42px;
+    opacity:0.35;
+    pointer-events:none;
+    z-index:0;
+  }
+
+  .skip-link{position:absolute;left:-9999px;}
+  .skip-link:focus{
+    left:12px; top:12px; z-index:999;
+    background:var(--circuit); color:#06140c; padding:8px 14px; border-radius:6px; font-weight:600;
+  }
+
+  a, button, input, select, textarea{font-family:inherit;}
+  button{cursor:pointer;}
+  :focus-visible{outline:2px solid var(--circuit); outline-offset:2px;}
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.001ms !important; transition-duration:0.001ms !important;}
+  }
+
+  /* ============ TOPBAR ============ */
+  .topbar{
+    position:sticky; top:0; z-index:50;
+    background:rgba(13,17,23,0.92);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .topbar-inner{
+    max-width:1180px; margin:0 auto; padding:14px 24px;
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+    flex-wrap:wrap;
+  }
+  .brand{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--text);}
+  .brand-mark{
+    width:34px; height:34px; border-radius:8px;
+    background:linear-gradient(135deg, var(--circuit), var(--circuit-dim));
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--mono); font-weight:700; color:#06140c; font-size:15px;
+    flex-shrink:0;
+  }
+  .brand-text{font-family:var(--display); font-weight:700; font-size:16px; letter-spacing:0.2px;}
+  .brand-text span{color:var(--circuit);}
+  .brand-sub{font-family:var(--mono); font-size:9.5px; color:var(--text-faint); letter-spacing:1.5px; text-transform:uppercase; margin-top:1px;}
+
+  nav.tabs{display:flex; gap:4px; background:var(--board); padding:4px; border-radius:10px; border:1px solid var(--line);}
+  nav.tabs button{
+    background:transparent; border:none; color:var(--text-dim);
+    font-size:13px; font-weight:600; padding:8px 14px; border-radius:7px;
+    transition:background .15s, color .15s;
+    font-family:var(--display);
+  }
+  nav.tabs button:hover{color:var(--text);}
+  nav.tabs button.active{background:var(--circuit); color:#06140c;}
+
+  .mobile-nav-toggle{display:none;}
+
+  @media (max-width:760px){
+    nav.tabs{
+      position:fixed; left:0; right:0; bottom:0; top:auto; z-index:60;
+      border-radius:0; border:none; border-top:1px solid var(--line);
+      justify-content:space-around; padding:6px 4px;
+      background:rgba(13,17,23,0.98);
+    }
+    nav.tabs button{flex:1; font-size:11px; padding:8px 4px;}
+    body{padding-bottom:62px;}
+  }
+
+  /* ============ LAYOUT ============ */
+  main{position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:0 24px 80px;}
+  .view{display:none;}
+  .view.active{display:block; animation:fadein .35s ease;}
+  @keyframes fadein{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+
+  /* ============ HERO (Dashboard) ============ */
+  .hero{
+    padding:64px 0 40px;
+    display:grid; grid-template-columns:1.1fr 0.9fr; gap:48px; align-items:center;
+  }
+  @media (max-width:900px){.hero{grid-template-columns:1fr; padding:36px 0 28px;}}
+
+  .eyebrow{
+    font-family:var(--mono); font-size:11px; letter-spacing:2px; text-transform:uppercase;
+    color:var(--circuit); display:flex; align-items:center; gap:8px; margin-bottom:18px;
+  }
+  .eyebrow .dot{width:6px; height:6px; border-radius:50%; background:var(--circuit); box-shadow:0 0 8px var(--circuit); animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+
+  .hero h1{
+    font-family:var(--display); font-size:clamp(32px,4.6vw,52px); line-height:1.08; font-weight:700;
+    letter-spacing:-0.5px;
+  }
+  .hero h1 em{font-style:normal; color:var(--circuit);}
+  .hero p.lead{margin-top:18px; font-size:16px; line-height:1.65; color:var(--text-dim); max-width:480px;}
+
+  .hero-actions{display:flex; gap:12px; margin-top:30px; flex-wrap:wrap;}
+  .btn{
+    font-family:var(--display); font-weight:600; font-size:14px; border-radius:8px;
+    padding:13px 22px; border:1px solid transparent; transition:transform .15s, box-shadow .15s, background .15s;
+    display:inline-flex; align-items:center; gap:8px;
+  }
+  .btn:active{transform:scale(0.97);}
+  .btn-primary{background:var(--circuit); color:#06140c;}
+  .btn-primary:hover{box-shadow:0 0 0 4px rgba(45,216,129,0.18);}
+  .btn-ghost{background:transparent; color:var(--text); border-color:var(--line);}
+  .btn-ghost:hover{border-color:var(--circuit); color:var(--circuit);}
+  .btn-sm{padding:8px 14px; font-size:12.5px;}
+  .btn-danger-ghost{background:transparent; color:var(--red); border:1px solid rgba(239,94,94,0.4);}
+  .btn-danger-ghost:hover{background:rgba(239,94,94,0.1);}
+
+  /* ticket visual (signature element) */
+  .ticket-stack{position:relative; display:flex; justify-content:center;}
+  .ticket{
+    background:var(--paper); color:var(--paper-ink); width:280px; border-radius:4px;
+    padding:22px 22px 26px; font-family:var(--mono);
+    box-shadow:0 30px 60px -20px rgba(0,0,0,0.6), 0 0 0 1px rgba(0,0,0,0.05);
+    transform:rotate(-3deg);
+    position:relative;
+  }
+  .ticket::after{
+    content:"";
+    position:absolute; left:0; right:0; bottom:-1px; height:14px;
+    background:
+      radial-gradient(circle at 8px 0, transparent 7px, var(--paper) 7.5px) repeat-x;
+    background-size:16px 14px;
+    transform:translateY(1px) rotate(180deg);
+  }
+  .ticket-row{display:flex; justify-content:space-between; font-size:11px; margin-bottom:6px; color:#555;}
+  .ticket-title{font-family:var(--display); font-weight:700; font-size:13px; color:#111; text-transform:uppercase; letter-spacing:1px; border-bottom:1px dashed #999; padding-bottom:10px; margin-bottom:12px;}
+  .ticket-num{font-size:38px; font-weight:700; text-align:center; margin:14px 0 10px; letter-spacing:2px;}
+  .ticket-barcode{height:34px; background:repeating-linear-gradient(90deg,#111 0 2px,transparent 2px 4px,#111 4px 5px,transparent 5px 9px); margin-top:14px; opacity:0.85;}
+  .ticket-status-line{font-size:10px; text-align:center; margin-top:8px; letter-spacing:1.5px; color:#777;}
+  .ticket-decor-2{
+    position:absolute; width:280px; height:100%; top:18px; left:50%;
+    transform:translateX(-50%) rotate(5deg);
+    background:var(--board-raised); border:1px solid var(--line); border-radius:4px; z-index:-1;
+  }
+
+  /* ============ STAT GRID ============ */
+  .stat-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:28px 0 44px;}
+  @media (max-width:760px){.stat-grid{grid-template-columns:repeat(2,1fr);}}
+  .stat-card{
+    background:var(--board); border:1px solid var(--line); border-radius:var(--radius); padding:18px;
+    position:relative; overflow:hidden;
+  }
+  .stat-card::before{
+    content:""; position:absolute; top:0; left:0; width:3px; height:100%; background:var(--accent, var(--circuit));
+  }
+  .stat-label{font-family:var(--mono); font-size:10.5px; color:var(--text-faint); text-transform:uppercase; letter-spacing:1px;}
+  .stat-value{font-family:var(--display); font-size:30px; font-weight:700; margin-top:8px;}
+  .stat-sub{font-size:11.5px; color:var(--text-dim); margin-top:4px;}
+
+  section.block{margin-bottom:52px;}
+  .block-head{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; gap:10px;}
+  .block-head h2{font-family:var(--display); font-size:22px; font-weight:700;}
+  .block-head .hint{font-size:12.5px; color:var(--text-faint); font-family:var(--mono);}
+
+  /* status pipeline visual */
+  .pipeline{display:flex; gap:0; margin-bottom:36px; overflow-x:auto; padding-bottom:6px;}
+  .pipe-stage{
+    flex:1; min-width:140px; position:relative; padding:16px 18px 16px 22px;
+    background:var(--board); border:1px solid var(--line);
+  }
+  .pipe-stage:first-child{border-radius:10px 0 0 10px;}
+  .pipe-stage:last-child{border-radius:0 10px 10px 0;}
+  .pipe-stage + .pipe-stage{border-left:none;}
+  .pipe-stage::after{
+    content:""; position:absolute; right:-9px; top:0; bottom:0; width:18px;
+    background:var(--bg); clip-path:polygon(0 0, 0 100%, 100% 50%); z-index:2;
+  }
+  .pipe-stage:last-child::after{display:none;}
+  .pipe-num{font-family:var(--mono); font-size:11px; color:var(--text-faint);}
+  .pipe-label{font-family:var(--display); font-weight:600; font-size:14px; margin-top:4px;}
+  .pipe-count{font-family:var(--mono); font-size:22px; font-weight:700; margin-top:6px; color:var(--circuit);}
+
+  /* ============ FORM (Order Baru) ============ */
+  .form-shell{
+    background:var(--board); border:1px solid var(--line); border-radius:14px; padding:32px;
+    max-width:760px;
+  }
+  .form-grid{display:grid; grid-template-columns:1fr 1fr; gap:18px;}
+  @media (max-width:640px){.form-grid{grid-template-columns:1fr;}}
+  .field{display:flex; flex-direction:column; gap:6px;}
+  .field.full{grid-column:1/-1;}
+  label{font-size:12.5px; font-weight:600; color:var(--text-dim); font-family:var(--display);}
+  label .req{color:var(--amber);}
+  input, select, textarea{
+    background:var(--board-raised); border:1px solid var(--line); border-radius:8px;
+    padding:11px 13px; color:var(--text); font-size:14px; width:100%;
+    transition:border-color .15s;
+  }
+  input::placeholder, textarea::placeholder{color:var(--text-faint);}
+  input:focus, select:focus, textarea:focus{border-color:var(--circuit);}
+  textarea{resize:vertical; min-height:84px;}
+  .field-note{font-size:11px; color:var(--text-faint);}
+  .form-foot{display:flex; align-items:center; justify-content:space-between; margin-top:26px; flex-wrap:wrap; gap:12px;}
+  .form-msg{font-family:var(--mono); font-size:12.5px; color:var(--circuit); display:none;}
+  .form-msg.show{display:block;}
+
+  select{
+    appearance:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238a96a8' stroke-width='1.5' fill='none' fill-rule='evenodd'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 14px center; padding-right:34px;
+  }
+
+  /* ============ TABLE (Daftar Order) ============ */
+  .toolbar{display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; align-items:center;}
+  .toolbar input[type="search"]{max-width:260px;}
+  .toolbar select{max-width:180px;}
+  .toolbar .count{font-family:var(--mono); font-size:12px; color:var(--text-faint); margin-left:auto;}
+
+  .table-wrap{
+    background:var(--board); border:1px solid var(--line); border-radius:14px; overflow:hidden;
+  }
+  table{width:100%; border-collapse:collapse;}
+  thead th{
+    text-align:left; font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:1px;
+    color:var(--text-faint); padding:14px 16px; border-bottom:1px solid var(--line); background:var(--board-raised);
+    white-space:nowrap;
+  }
+  tbody td{padding:14px 16px; border-bottom:1px solid var(--line-soft); font-size:13.5px; vertical-align:middle;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr{transition:background .12s;}
+  tbody tr:hover{background:rgba(45,216,129,0.04);}
+  .cell-id{font-family:var(--mono); color:var(--circuit); font-weight:600;}
+  .cell-device{display:flex; flex-direction:column;}
+  .cell-device strong{font-weight:600;}
+  .cell-device span{font-size:11px; color:var(--text-faint);}
+
+  .badge{
+    display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:11px;
+    padding:5px 10px; border-radius:99px; font-weight:600; white-space:nowrap;
+  }
+  .badge .dot{width:6px; height:6px; border-radius:50%;}
+  .badge.s-diterima{background:rgba(245,166,35,0.14); color:var(--amber);}
+  .badge.s-diterima .dot{background:var(--amber);}
+  .badge.s-diagnosa{background:rgba(96,165,250,0.14); color:#60a5fa;}
+  .badge.s-diagnosa .dot{background:#60a5fa;}
+  .badge.s-proses{background:rgba(167,139,250,0.16); color:#a78bfa;}
+  .badge.s-proses .dot{background:#a78bfa;}
+  .badge.s-selesai{background:rgba(45,216,129,0.14); color:var(--circuit);}
+  .badge.s-selesai .dot{background:var(--circuit);}
+  .badge.s-diambil{background:rgba(138,150,168,0.14); color:var(--text-dim);}
+  .badge.s-diambil .dot{background:var(--text-dim);}
+
+  .row-actions{display:flex; gap:6px;}
+  .icon-btn{
+    background:var(--board-raised); border:1px solid var(--line); color:var(--text-dim);
+    width:30px; height:30px; border-radius:7px; display:flex; align-items:center; justify-content:center;
+    font-size:13px; transition:border-color .15s, color .15s;
+  }
+  .icon-btn:hover{border-color:var(--circuit); color:var(--circuit);}
+  .icon-btn.danger:hover{border-color:var(--red); color:var(--red);}
+
+  .empty-state{
+    padding:60px 24px; text-align:center; color:var(--text-faint);
+  }
+  .empty-state .glyph{font-family:var(--mono); font-size:13px; color:var(--text-faint); margin-bottom:10px; letter-spacing:2px;}
+  .empty-state strong{display:block; color:var(--text-dim); font-family:var(--display); font-size:16px; margin-bottom:6px;}
+
+  /* ============ DETAIL MODAL ============ */
+  .modal-overlay{
+    position:fixed; inset:0; background:rgba(6,9,13,0.7); backdrop-filter:blur(4px);
+    display:none; align-items:center; justify-content:center; z-index:100; padding:20px;
+  }
+  .modal-overlay.show{display:flex;}
+  .modal{
+    background:var(--board); border:1px solid var(--line); border-radius:16px; max-width:520px; width:100%;
+    padding:28px; max-height:88vh; overflow-y:auto;
+  }
+  .modal-head{display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px;}
+  .modal-head h3{font-family:var(--display); font-size:19px;}
+  .modal-close{background:transparent; border:none; color:var(--text-faint); font-size:20px; line-height:1;}
+  .modal-close:hover{color:var(--text);}
+  .detail-grid{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px;}
+  .detail-item dt{font-family:var(--mono); font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--text-faint); margin-bottom:4px;}
+  .detail-item dd{font-size:14px;}
+  .detail-item.full{grid-column:1/-1;}
+
+  .status-track{display:flex; gap:6px; margin:18px 0;}
+  .status-track .seg{flex:1; height:6px; border-radius:99px; background:var(--line);}
+  .status-track .seg.done{background:var(--circuit);}
+
+  .timeline{margin-top:8px; border-left:2px solid var(--line); padding-left:16px; display:flex; flex-direction:column; gap:14px;}
+  .timeline-item{position:relative;}
+  .timeline-item::before{
+    content:""; position:absolute; left:-22px; top:3px; width:9px; height:9px; border-radius:50%;
+    background:var(--circuit); box-shadow:0 0 0 3px var(--board);
+  }
+  .timeline-item .t-status{font-family:var(--display); font-weight:600; font-size:13.5px;}
+  .timeline-item .t-time{font-family:var(--mono); font-size:11px; color:var(--text-faint);}
+
+  .modal-foot{display:flex; gap:10px; margin-top:24px; flex-wrap:wrap;}
+
+  /* ============ FOOTER ============ */
+  footer{
+    border-top:1px solid var(--line); margin-top:40px; padding:28px 24px;
+    max-width:1180px; margin-left:auto; margin-right:auto;
+    display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;
+    font-family:var(--mono); font-size:11.5px; color:var(--text-faint);
+  }
+
+  /* toast */
+  .toast{
+    position:fixed; bottom:24px; right:24px; background:var(--board); border:1px solid var(--circuit);
+    color:var(--text); padding:14px 18px; border-radius:10px; font-size:13px; font-family:var(--display);
+    box-shadow:0 10px 30px rgba(0,0,0,0.4); z-index:200; display:flex; align-items:center; gap:10px;
+    transform:translateY(20px); opacity:0; transition:transform .25s, opacity .25s; pointer-events:none;
+  }
+  .toast.show{transform:translateY(0); opacity:1;}
+  @media (max-width:760px){.toast{left:16px; right:16px; bottom:78px;}}
+
+  .visually-hidden{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0);}
+
+  /* ============ LOGIN SCREEN ============ */
+  #login-screen{
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    position:relative; z-index:1; padding:24px;
+  }
+  .login-card{
+    background:var(--board); border:1px solid var(--line); border-radius:16px;
+    width:100%; max-width:380px; padding:36px 32px;
+    box-shadow:0 30px 70px -30px rgba(0,0,0,0.7);
+  }
+  .login-brand{display:flex; align-items:center; gap:12px; margin-bottom:28px;}
+  .login-brand .brand-mark{width:42px; height:42px; font-size:17px;}
+  .login-title{font-family:var(--display); font-size:20px; font-weight:700;}
+  .login-sub{font-family:var(--mono); font-size:10.5px; color:var(--text-faint); letter-spacing:1.5px; text-transform:uppercase; margin-top:2px;}
+
+  .role-switch{display:flex; gap:6px; background:var(--board-raised); border:1px solid var(--line); border-radius:9px; padding:4px; margin-bottom:22px;}
+  .role-switch button{
+    flex:1; background:transparent; border:none; color:var(--text-dim); font-family:var(--display);
+    font-weight:600; font-size:13px; padding:9px 0; border-radius:6px; transition:background .15s, color .15s;
+  }
+  .role-switch button.active{background:var(--circuit); color:#06140c;}
+
+  .login-card .field{margin-bottom:16px;}
+  .login-error{
+    font-family:var(--mono); font-size:12px; color:var(--red); margin-bottom:14px; display:none;
+    background:rgba(239,94,94,0.08); border:1px solid rgba(239,94,94,0.3); border-radius:7px; padding:9px 12px;
+  }
+  .login-error.show{display:block;}
+  .login-card .btn{width:100%; justify-content:center; margin-top:4px;}
+  .login-hint{font-family:var(--mono); font-size:10.5px; color:var(--text-faint); margin-top:20px; line-height:1.6; border-top:1px solid var(--line-soft); padding-top:16px;}
+  .login-hint strong{color:var(--text-dim);}
+
+  body.app-locked > header, body.app-locked > main, body.app-locked > footer{display:none;}
+  #login-screen{display:none;}
+  body.app-locked #login-screen{display:flex;}
+
+  /* role badge + logout in topbar */
+  .session-box{display:flex; align-items:center; gap:10px;}
+  .role-badge{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:0.5px; padding:6px 11px; border-radius:99px;
+    display:flex; align-items:center; gap:6px; white-space:nowrap;
+  }
+  .role-badge.role-admin{background:rgba(245,166,35,0.14); color:var(--amber);}
+  .role-badge.role-user{background:rgba(96,165,250,0.14); color:#60a5fa;}
+  .role-badge .dot{width:6px; height:6px; border-radius:50%; background:currentColor;}
+  .logout-btn{
+    background:transparent; border:1px solid var(--line); color:var(--text-dim);
+    font-family:var(--display); font-weight:600; font-size:12px; padding:7px 12px; border-radius:7px;
+  }
+  .logout-btn:hover{border-color:var(--red); color:var(--red);}
+
+  [data-admin-only]{ }
+  body.role-user [data-admin-only]{display:none !important;}
+
+  @media (max-width:900px){
+    .session-box .role-badge span.role-text-full{display:none;}
+  }
+</style>
+</head>
+<body class="app-locked">
+<a href="#main-content" class="skip-link">Lompat ke konten utama</a>
+
+<!-- ===================== LOGIN SCREEN ===================== -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="login-brand">
+      <span class="brand-mark">BK</span>
+      <div>
+        <div class="login-title">Bold Komputer</div>
+        <div class="login-sub">SISFO Order Servis</div>
+      </div>
+    </div>
+
+    <div class="role-switch" role="tablist" aria-label="Pilih peran login">
+      <button type="button" data-role="admin" class="active" role="tab" aria-selected="true">Admin</button>
+      <button type="button" data-role="user" role="tab" aria-selected="false">User</button>
+    </div>
+
+    <div class="login-error" id="login-error">Username atau password salah.</div>
+
+    <form id="login-form" novalidate>
+      <div class="field">
+        <label for="login-username">Username</label>
+        <input type="text" id="login-username" autocomplete="username" placeholder="cth. admin" required>
+      </div>
+      <div class="field">
+        <label for="login-password">Password</label>
+        <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••••" required>
+      </div>
+      <button type="submit" class="btn btn-primary">Masuk sebagai <span id="login-role-label">Admin</span></button>
+    </form>
+
+    <div class="login-hint">
+      Akun demo — <strong>Admin:</strong> admin / admin123<br>
+      <strong>User/Kasir:</strong> user / user123
+    </div>
+  </div>
+</div>
+
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a href="#" class="brand" onclick="return false;">
+      <span class="brand-mark">BK</span>
+      <span>
+        <span class="brand-text">Bold<span>•</span>Komputer</span><br>
+        <span class="brand-sub">SISFO Order Servis</span>
+      </span>
+    </a>
+    <nav class="tabs" aria-label="Navigasi utama">
+      <button data-view="dashboard" class="active">Dashboard</button>
+      <button data-view="order-baru" data-admin-only>Order Baru</button>
+      <button data-view="daftar-order">Daftar Order</button>
+    </nav>
+    <div class="session-box">
+      <span class="role-badge" id="role-badge"><span class="dot"></span><span class="role-text-full" id="role-badge-text">Admin</span></span>
+      <button class="logout-btn" id="logout-btn">Keluar</button>
+    </div>
+  </div>
+</header>
+
+<main id="main-content">
+
+  <!-- ===================== DASHBOARD ===================== -->
+  <section class="view active" id="view-dashboard">
+    <div class="hero">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Status sistem: online</div>
+        <h1>Setiap unit yang masuk,<br><em>tercatat dan terlacak.</em></h1>
+        <p class="lead" id="hero-lead">Sistem Informasi Pencatatan Order Servis Bold Komputer membantu teknisi dan admin mencatat unit masuk, melacak progres perbaikan per tahap, dan memberi kepastian status ke pelanggan — dari diterima sampai diambil.</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" data-goto="order-baru" data-admin-only>+ Catat Order Baru</button>
+          <button class="btn btn-ghost" data-goto="daftar-order">Lihat Semua Order</button>
+        </div>
+      </div>
+      <div class="ticket-stack">
+        <div class="ticket-decor-2" aria-hidden="true"></div>
+        <div class="ticket">
+          <div class="ticket-title">Tiket Servis</div>
+          <div class="ticket-row"><span>Toko</span><span>Bold Komputer</span></div>
+          <div class="ticket-row"><span>Tanggal</span><span id="ticket-date">—</span></div>
+          <div class="ticket-num" id="ticket-next-num">#0001</div>
+          <div class="ticket-status-line" id="ticket-status-line">SIMPAN TIKET INI · TUNJUKKAN SAAT AMBIL UNIT</div>
+          <div class="ticket-barcode" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>Ringkasan Hari Ini</h2>
+        <span class="hint">Diperbarui otomatis</span>
+      </div>
+      <div class="stat-grid" id="stat-grid"><!-- diisi JS --></div>
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>Alur Tahapan Servis</h2>
+        <span class="hint">Jumlah unit per tahap saat ini</span>
+      </div>
+      <div class="pipeline" id="pipeline"><!-- diisi JS --></div>
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>Order Masuk Terbaru</h2>
+        <button class="btn btn-ghost btn-sm" data-goto="daftar-order">Lihat semua →</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>No. Order</th><th>Pelanggan</th><th>Perangkat</th><th>Status</th><th>Tanggal Masuk</th></tr>
+          </thead>
+          <tbody id="recent-orders-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <!-- ===================== ORDER BARU ===================== -->
+  <section class="view" id="view-order-baru">
+    <section class="block" style="margin-top:40px;">
+      <div class="block-head">
+        <h2>Catat Order Servis Baru</h2>
+        <span class="hint">Semua kolom bertanda * wajib diisi</span>
+      </div>
+
+      <form class="form-shell" id="order-form" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="f-nama">Nama Pelanggan <span class="req">*</span></label>
+            <input type="text" id="f-nama" name="nama" placeholder="cth. Andi Pratama" required>
+          </div>
+          <div class="field">
+            <label for="f-telepon">No. Telepon / WhatsApp <span class="req">*</span></label>
+            <input type="tel" id="f-telepon" name="telepon" placeholder="cth. 0812xxxxxxx" required>
+          </div>
+
+          <div class="field">
+            <label for="f-jenis">Jenis Perangkat <span class="req">*</span></label>
+            <select id="f-jenis" name="jenis" required>
+              <option value="">Pilih jenis perangkat</option>
+              <option>Laptop</option>
+              <option>PC Desktop</option>
+              <option>Printer</option>
+              <option>Monitor</option>
+              <option>Komponen (RAM/SSD/VGA, dll)</option>
+              <option>Lainnya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-merk">Merk &amp; Tipe</label>
+            <input type="text" id="f-merk" name="merk" placeholder="cth. Asus Vivobook X441">
+          </div>
+
+          <div class="field full">
+            <label for="f-keluhan">Keluhan / Gejala Kerusakan <span class="req">*</span></label>
+            <textarea id="f-keluhan" name="keluhan" placeholder="Jelaskan gejala yang dialami unit, cth: laptop mati total saat dinyalakan, kipas tidak berputar..." required></textarea>
+          </div>
+
+          <div class="field">
+            <label for="f-kelengkapan">Kelengkapan yang Dibawa</label>
+            <input type="text" id="f-kelengkapan" name="kelengkapan" placeholder="cth. Charger, tas, mouse">
+          </div>
+          <div class="field">
+            <label for="f-teknisi">Ditangani Teknisi</label>
+            <select id="f-teknisi" name="teknisi">
+              <option value="">Belum ditentukan</option>
+              <option>Teknisi Rian</option>
+              <option>Teknisi Yusuf</option>
+              <option>Teknisi Wawan</option>
+              <option>Teknisi Citra</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="f-estimasi">Estimasi Biaya (Rp)</label>
+            <input type="number" id="f-estimasi" name="estimasi" placeholder="cth. 150000" min="0" step="1000">
+            <span class="field-note">Boleh diisi belakangan setelah diagnosa</span>
+          </div>
+          <div class="field" data-admin-only>
+            <label for="f-status">Status Awal</label>
+            <select id="f-status" name="status">
+              <option value="diterima">Diterima</option>
+              <option value="diagnosa">Dalam Diagnosa</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-foot">
+          <span class="form-msg" id="form-msg">✓ Order tersimpan.</span>
+          <div style="display:flex; gap:10px;">
+            <button type="reset" class="btn btn-ghost">Bersihkan Form</button>
+            <button type="submit" class="btn btn-primary">Simpan &amp; Cetak No. Order</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </section>
+
+  <!-- ===================== DAFTAR ORDER ===================== -->
+  <section class="view" id="view-daftar-order">
+    <section class="block" style="margin-top:40px;">
+      <div class="block-head">
+        <h2>Daftar Order Servis</h2>
+        <span class="hint" id="daftar-hint">Klik baris untuk lihat &amp; ubah detail</span>
+      </div>
+
+      <div class="toolbar">
+        <input type="search" id="search-input" placeholder="Cari nama, no. order, perangkat...">
+        <select id="filter-status">
+          <option value="">Semua Status</option>
+          <option value="diterima">Diterima</option>
+          <option value="diagnosa">Dalam Diagnosa</option>
+          <option value="proses">Dalam Perbaikan</option>
+          <option value="selesai">Selesai Diperbaiki</option>
+          <option value="diambil">Sudah Diambil</option>
+        </select>
+        <span class="count" id="result-count"></span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No. Order</th><th>Pelanggan</th><th>Perangkat</th><th>Keluhan</th>
+              <th>Status</th><th>Tgl Masuk</th><th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="orders-body"></tbody>
+        </table>
+        <div class="empty-state" id="empty-state" style="display:none;">
+          <div class="glyph">[ TIDAK ADA DATA ]</div>
+          <strong>Belum ada order yang cocok</strong>
+          <span>Coba ubah pencarian atau filter status, atau catat order baru.</span>
+        </div>
+      </div>
+    </section>
+  </section>
+
+</main>
+
+<footer>
+  <span>© <span id="year"></span> Bold Komputer — Sistem Informasi Internal</span>
+  <span>Dibuat untuk pencatatan & pelacakan order servis</span>
+</footer>
+
+<!-- Modal Detail Order -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <div>
+        <h3 id="modal-title">Detail Order</h3>
+      </div>
+      <button class="modal-close" id="modal-close" aria-label="Tutup">×</button>
+    </div>
+    <div id="modal-body"><!-- diisi JS --></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- Konstanta ---------- */
+  var STATUS_FLOW = ["diterima","diagnosa","proses","selesai","diambil"];
+  var STATUS_LABEL = {
+    diterima:"Diterima", diagnosa:"Dalam Diagnosa", proses:"Dalam Perbaikan",
+    selesai:"Selesai Diperbaiki", diambil:"Sudah Diambil"
+  };
+  var STORE_KEY = "orders";
+  var COUNTER_KEY = "order_counter";
+  var SESSION_KEY = "bk_session_role";
+
+  var ACCOUNTS = {
+    admin: { username:"admin", password:"admin123", label:"Admin" },
+    user:  { username:"user",  password:"user123",  label:"User / Kasir" }
+  };
+
+  var orders = [];
+  var counter = 0;
+  var currentRole = null;
+
+  /* ---------- Util ---------- */
+  function fmtDate(iso){
+    var d = new Date(iso);
+    var bulan = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+    return d.getDate() + " " + bulan[d.getMonth()] + " " + d.getFullYear();
+  }
+  function fmtDateTime(iso){
+    var d = new Date(iso);
+    var bulan = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+    var hh = String(d.getHours()).padStart(2,"0");
+    var mm = String(d.getMinutes()).padStart(2,"0");
+    return d.getDate() + " " + bulan[d.getMonth()] + " " + d.getFullYear() + ", " + hh + ":" + mm;
+  }
+  function fmtRupiah(n){
+    if(n === null || n === undefined || n === "") return "Belum ditentukan";
+    return "Rp " + Number(n).toLocaleString("id-ID");
+  }
+  function escapeHtml(s){
+    return String(s||"").replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function showToast(msg){
+    var t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
+  }
+  function genOrderId(num){
+    return "BK-" + String(num).padStart(4,"0");
+  }
+
+  /* ---------- Autentikasi ---------- */
+  var selectedLoginRole = "admin";
+  var roleButtons = document.querySelectorAll(".role-switch button");
+  var loginForm = document.getElementById("login-form");
+  var loginError = document.getElementById("login-error");
+  var loginRoleLabel = document.getElementById("login-role-label");
+
+  roleButtons.forEach(function(btn){
+    btn.addEventListener("click", function(){
+      selectedLoginRole = btn.dataset.role;
+      roleButtons.forEach(function(b){
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-selected", b === btn ? "true" : "false");
+      });
+      loginRoleLabel.textContent = ACCOUNTS[selectedLoginRole].label;
+      loginError.classList.remove("show");
+    });
+  });
+
+  loginForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    var u = document.getElementById("login-username").value.trim();
+    var p = document.getElementById("login-password").value;
+    var acc = ACCOUNTS[selectedLoginRole];
+
+    if(u === acc.username && p === acc.password){
+      loginError.classList.remove("show");
+      startSession(selectedLoginRole, true);
+    } else {
+      loginError.textContent = "Username atau password salah untuk peran " + acc.label + ".";
+      loginError.classList.add("show");
+    }
+  });
+
+  function startSession(role, persist){
+    currentRole = role;
+    document.body.classList.remove("app-locked");
+    document.body.classList.toggle("role-user", role === "user");
+    document.body.classList.toggle("role-admin", role === "admin");
+
+    var badge = document.getElementById("role-badge");
+    badge.classList.toggle("role-admin", role === "admin");
+    badge.classList.toggle("role-user", role === "user");
+    document.getElementById("role-badge-text").textContent = ACCOUNTS[role].label;
+
+    var heroLead = document.getElementById("hero-lead");
+    heroLead.textContent = role === "admin"
+      ? "Sistem Informasi Pencatatan Order Servis Bold Komputer membantu Anda mencatat unit masuk, melacak progres perbaikan per tahap, dan memberi kepastian status ke pelanggan — dari diterima sampai diambil."
+      : "Pantau progres seluruh order servis Bold Komputer di sini — dari diterima, diagnosa, proses perbaikan, selesai, hingga diambil pelanggan.";
+
+    document.getElementById("daftar-hint").textContent = role === "admin"
+      ? "Klik baris untuk lihat & ubah detail"
+      : "Klik baris untuk lihat detail progres";
+
+    document.getElementById("ticket-status-line").textContent = role === "admin"
+      ? "SIMPAN TIKET INI · TUNJUKKAN SAAT AMBIL UNIT"
+      : "NOMOR ORDER SELANJUTNYA YANG AKAN DICATAT ADMIN";
+
+    loginForm.reset();
+
+    if(persist){
+      window.storage.set(SESSION_KEY, role, false).catch(function(){});
+    }
+
+    loadData().then(function(){
+      renderDashboard();
+      renderOrdersTable();
+    });
+  }
+
+  document.getElementById("logout-btn").addEventListener("click", function(){
+    currentRole = null;
+    document.body.classList.add("app-locked");
+    window.storage.delete(SESSION_KEY, false).catch(function(){});
+    goTo("dashboard");
+    showToast("Anda telah keluar dari sistem");
+  });
+
+  async function tryRestoreSession(){
+    var saved = null;
+    try{
+      var res = await window.storage.get(SESSION_KEY, false);
+      saved = res ? res.value : null;
+    }catch(e){ saved = null; }
+    if(saved && ACCOUNTS[saved]){
+      startSession(saved, false);
+      return true;
+    }
+    return false;
+  }
+
+  /* ---------- Persistensi ---------- */
+  async function loadData(){
+    try{
+      var res = await window.storage.get(STORE_KEY, true);
+      orders = res && res.value ? JSON.parse(res.value) : [];
+    }catch(e){ orders = []; }
+    try{
+      var c = await window.storage.get(COUNTER_KEY, true);
+      counter = c && c.value ? parseInt(c.value,10) : 0;
+    }catch(e){ counter = 0; }
+
+    if(orders.length === 0 && counter === 0){
+      seedSampleData();
+    }
+  }
+  async function saveOrders(){
+    try{ await window.storage.set(STORE_KEY, JSON.stringify(orders), true); }
+    catch(e){ console.error("Gagal menyimpan data order", e); }
+  }
+  async function saveCounter(){
+    try{ await window.storage.set(COUNTER_KEY, String(counter), true); }
+    catch(e){ console.error("Gagal menyimpan counter", e); }
+  }
+
+  function seedSampleData(){
+    var now = Date.now();
+    var day = 86400000;
+    var samples = [
+      {nama:"Andi Pratama", telepon:"081234567890", jenis:"Laptop", merk:"Asus Vivobook X441", keluhan:"Laptop mati total saat dinyalakan, lampu indikator tidak menyala sama sekali.", kelengkapan:"Charger", teknisi:"Teknisi Rian", estimasi:150000, status:"diagnosa", createdAt: now - 1*day},
+      {nama:"Siti Marlina", telepon:"081345678901", jenis:"PC Desktop", merk:"Rakitan Intel i5", keluhan:"Sering blue screen saat membuka aplikasi berat dan kadang restart sendiri.", kelengkapan:"CPU saja", teknisi:"Teknisi Yusuf", estimasi:250000, status:"proses", createdAt: now - 2*day},
+      {nama:"Muh. Fadli", telepon:"081223344556", jenis:"Printer", merk:"Canon IP2770", keluhan:"Hasil cetak bergaris dan tinta tidak keluar pada warna hitam.", kelengkapan:"Printer, kabel power", teknisi:"Teknisi Wawan", estimasi:80000, status:"selesai", createdAt: now - 3*day},
+      {nama:"Rina Amelia", telepon:"081298765432", jenis:"Laptop", merk:"Lenovo Ideapad 3", keluhan:"Keyboard beberapa tombol tidak berfungsi setelah terkena tumpahan air.", kelengkapan:"Charger, tas laptop", teknisi:"Teknisi Citra", estimasi:200000, status:"diambil", createdAt: now - 5*day},
+      {nama:"Hajrah Dg. Ngasi", telepon:"081356789012", jenis:"Monitor", merk:"Samsung 19 inch", keluhan:"Tampilan berkedip-kedip dan kadang gambar tidak muncul sama sekali.", kelengkapan:"Monitor, kabel VGA", teknisi:"", estimasi:null, status:"diterima", createdAt: now - 0.3*day}
+    ];
+    samples.forEach(function(s){
+      counter++;
+      var id = genOrderId(counter);
+      orders.push(Object.assign({id:id}, s, {
+        history:[{status:s.status, time:s.createdAt}]
+      }));
+    });
+    saveOrders(); saveCounter();
+  }
+
+  /* ---------- View switching ---------- */
+  var navButtons = document.querySelectorAll("nav.tabs button");
+  navButtons.forEach(function(btn){
+    btn.addEventListener("click", function(){ goTo(btn.dataset.view); });
+  });
+  document.querySelectorAll("[data-goto]").forEach(function(el){
+    el.addEventListener("click", function(){ goTo(el.dataset.goto); });
+  });
+  function goTo(view){
+    if(view === "order-baru" && currentRole !== "admin"){
+      view = "dashboard";
+    }
+    document.querySelectorAll(".view").forEach(function(v){ v.classList.remove("active"); });
+    document.getElementById("view-" + view).classList.add("active");
+    navButtons.forEach(function(b){ b.classList.toggle("active", b.dataset.view === view); });
+    window.scrollTo({top:0, behavior:"smooth"});
+    if(view === "daftar-order") renderOrdersTable();
+    if(view === "dashboard") renderDashboard();
+  }
+
+  /* ---------- Dashboard render ---------- */
+  function renderDashboard(){
+    var total = orders.length;
+    var aktif = orders.filter(function(o){ return o.status !== "diambil"; }).length;
+    var selesaiBulanIni = orders.filter(function(o){
+      var d = new Date(o.createdAt);
+      var n = new Date();
+      return o.status === "selesai" && d.getMonth() === n.getMonth() && d.getFullYear() === n.getFullYear();
+    }).length;
+    var perluDiambil = orders.filter(function(o){ return o.status === "selesai"; }).length;
+
+    var statCfg = [
+      {label:"Total Order Tercatat", value: total, sub:"Sejak sistem digunakan", accent:"var(--circuit)"},
+      {label:"Order Aktif", value: aktif, sub:"Belum diambil pelanggan", accent:"var(--amber)"},
+      {label:"Selesai Bulan Ini", value: selesaiBulanIni, sub:"Status: Selesai Diperbaiki", accent:"#a78bfa"},
+      {label:"Menunggu Diambil", value: perluDiambil, sub:"Siap diserahkan ke pelanggan", accent:"#60a5fa"}
+    ];
+    var grid = document.getElementById("stat-grid");
+    grid.innerHTML = statCfg.map(function(s){
+      return '<div class="stat-card" style="--accent:'+s.accent+'">'+
+        '<div class="stat-label">'+escapeHtml(s.label)+'</div>'+
+        '<div class="stat-value">'+s.value+'</div>'+
+        '<div class="stat-sub">'+escapeHtml(s.sub)+'</div></div>';
+    }).join("");
+
+    var pipeline = document.getElementById("pipeline");
+    pipeline.innerHTML = STATUS_FLOW.map(function(st, i){
+      var count = orders.filter(function(o){ return o.status === st; }).length;
+      return '<div class="pipe-stage">'+
+        '<div class="pipe-num">TAHAP '+(i+1)+'</div>'+
+        '<div class="pipe-label">'+STATUS_LABEL[st]+'</div>'+
+        '<div class="pipe-count">'+count+'</div></div>';
+    }).join("");
+
+    var recent = orders.slice().sort(function(a,b){ return b.createdAt - a.createdAt; }).slice(0,5);
+    var body = document.getElementById("recent-orders-body");
+    if(recent.length === 0){
+      body.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-faint); padding:32px;">Belum ada order tercatat.</td></tr>';
+    } else {
+      body.innerHTML = recent.map(function(o){
+        return '<tr>'+
+          '<td class="cell-id">'+o.id+'</td>'+
+          '<td>'+escapeHtml(o.nama)+'</td>'+
+          '<td class="cell-device"><strong>'+escapeHtml(o.jenis)+'</strong><span>'+escapeHtml(o.merk||"—")+'</span></td>'+
+          '<td>'+badgeHtml(o.status)+'</td>'+
+          '<td>'+fmtDate(o.createdAt)+'</td>'+
+        '</tr>';
+      }).join("");
+    }
+
+    document.getElementById("ticket-date").textContent = fmtDate(Date.now());
+    document.getElementById("ticket-next-num").textContent = "#" + String(counter+1).padStart(4,"0");
+  }
+
+  function badgeHtml(status){
+    return '<span class="badge s-'+status+'"><span class="dot"></span>'+STATUS_LABEL[status]+'</span>';
+  }
+
+  /* ---------- Form Order Baru ---------- */
+  var form = document.getElementById("order-form");
+  form.addEventListener("submit", async function(e){
+    e.preventDefault();
+    if(currentRole !== "admin"){
+      showToast("Hanya admin yang dapat mencatat order baru");
+      return;
+    }
+    var fd = new FormData(form);
+    var nama = fd.get("nama").trim();
+    var telepon = fd.get("telepon").trim();
+    var jenis = fd.get("jenis");
+    var keluhan = fd.get("keluhan").trim();
+
+    if(!nama || !telepon || !jenis || !keluhan){
+      showToast("Mohon lengkapi semua kolom wajib (*)");
+      return;
+    }
+
+    counter++;
+    var id = genOrderId(counter);
+    var status = fd.get("status") || "diterima";
+    var now = Date.now();
+    var newOrder = {
+      id:id, nama:nama, telepon:telepon, jenis:jenis,
+      merk:fd.get("merk").trim(), keluhan:keluhan,
+      kelengkapan:fd.get("kelengkapan").trim(),
+      teknisi:fd.get("teknisi") || "",
+      estimasi: fd.get("estimasi") ? Number(fd.get("estimasi")) : null,
+      status:status, createdAt: now,
+      history:[{status:status, time:now}]
+    };
+    orders.push(newOrder);
+    await saveOrders();
+    await saveCounter();
+
+    var msg = document.getElementById("form-msg");
+    msg.textContent = "✓ Tersimpan sebagai " + id + ". Tunjukkan nomor ini ke pelanggan.";
+    msg.classList.add("show");
+    showToast("Order " + id + " berhasil dicatat");
+    form.reset();
+    document.getElementById("ticket-next-num").textContent = "#" + String(counter+1).padStart(4,"0");
+
+    setTimeout(function(){ msg.classList.remove("show"); }, 5000);
+  });
+
+  /* ---------- Daftar Order: render & filter ---------- */
+  var searchInput = document.getElementById("search-input");
+  var filterStatus = document.getElementById("filter-status");
+  searchInput.addEventListener("input", renderOrdersTable);
+  filterStatus.addEventListener("change", renderOrdersTable);
+
+  function renderOrdersTable(){
+    var q = searchInput.value.trim().toLowerCase();
+    var st = filterStatus.value;
+    var filtered = orders.filter(function(o){
+      var matchQ = !q || (o.nama.toLowerCase().indexOf(q) > -1 ||
+        o.id.toLowerCase().indexOf(q) > -1 ||
+        o.jenis.toLowerCase().indexOf(q) > -1 ||
+        (o.merk||"").toLowerCase().indexOf(q) > -1);
+      var matchSt = !st || o.status === st;
+      return matchQ && matchSt;
+    }).sort(function(a,b){ return b.createdAt - a.createdAt; });
+
+    document.getElementById("result-count").textContent = filtered.length + " dari " + orders.length + " order";
+
+    var body = document.getElementById("orders-body");
+    var emptyState = document.getElementById("empty-state");
+
+    if(filtered.length === 0){
+      body.innerHTML = "";
+      emptyState.style.display = "block";
+      return;
+    }
+    emptyState.style.display = "none";
+
+    body.innerHTML = filtered.map(function(o){
+      return '<tr data-id="'+o.id+'" style="cursor:pointer;">'+
+        '<td class="cell-id">'+o.id+'</td>'+
+        '<td>'+escapeHtml(o.nama)+'</td>'+
+        '<td class="cell-device"><strong>'+escapeHtml(o.jenis)+'</strong><span>'+escapeHtml(o.merk||"—")+'</span></td>'+
+        '<td style="max-width:220px;">'+escapeHtml(truncate(o.keluhan, 60))+'</td>'+
+        '<td>'+badgeHtml(o.status)+'</td>'+
+        '<td>'+fmtDate(o.createdAt)+'</td>'+
+        '<td><div class="row-actions">'+
+          '<button class="icon-btn" data-action="view" data-id="'+o.id+'" aria-label="Lihat detail" title="Lihat detail">⤢</button>'+
+          '<button class="icon-btn danger" data-action="delete" data-id="'+o.id+'" aria-label="Hapus order" title="Hapus order" data-admin-only>🗑</button>'+
+        '</div></td>'+
+      '</tr>';
+    }).join("");
+
+    body.querySelectorAll("tr").forEach(function(row){
+      row.addEventListener("click", function(e){
+        if(e.target.closest("[data-action]")) return;
+        openModal(row.dataset.id);
+      });
+    });
+    body.querySelectorAll('[data-action="view"]').forEach(function(btn){
+      btn.addEventListener("click", function(){ openModal(btn.dataset.id); });
+    });
+    body.querySelectorAll('[data-action="delete"]').forEach(function(btn){
+      btn.addEventListener("click", async function(){
+        if(confirm("Hapus order " + btn.dataset.id + "? Tindakan ini tidak dapat dibatalkan.")){
+          orders = orders.filter(function(o){ return o.id !== btn.dataset.id; });
+          await saveOrders();
+          renderOrdersTable();
+          renderDashboard();
+          showToast("Order " + btn.dataset.id + " dihapus");
+        }
+      });
+    });
+  }
+  function truncate(s, n){
+    s = s || "";
+    return s.length > n ? s.slice(0,n).trim() + "…" : s;
+  }
+
+  /* ---------- Modal Detail ---------- */
+  var overlay = document.getElementById("modal-overlay");
+  var modalBody = document.getElementById("modal-body");
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  overlay.addEventListener("click", function(e){ if(e.target === overlay) closeModal(); });
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeModal(); });
+
+  function closeModal(){ overlay.classList.remove("show"); }
+
+  function openModal(id){
+    var o = orders.find(function(x){ return x.id === id; });
+    if(!o) return;
+    document.getElementById("modal-title").textContent = "Detail Order " + o.id;
+
+    var idx = STATUS_FLOW.indexOf(o.status);
+    var track = STATUS_FLOW.map(function(st, i){
+      return '<div class="seg '+(i<=idx ? "done":"")+'" title="'+STATUS_LABEL[st]+'"></div>';
+    }).join("");
+
+    var timeline = (o.history||[]).slice().reverse().map(function(h){
+      return '<div class="timeline-item">'+
+        '<div class="t-status">'+STATUS_LABEL[h.status]+'</div>'+
+        '<div class="t-time">'+fmtDateTime(h.time)+'</div></div>';
+    }).join("");
+
+    var statusControlHtml = currentRole === "admin"
+      ? '<div class="field">'+
+          '<label for="modal-status-select">Ubah Status</label>'+
+          '<select id="modal-status-select">'+
+            STATUS_FLOW.map(function(st){ return '<option value="'+st+'" '+(st===o.status?"selected":"")+'>'+STATUS_LABEL[st]+'</option>'; }).join("")+
+          '</select>'+
+        '</div>'+
+        '<div class="modal-foot">'+
+          '<button class="btn btn-primary btn-sm" id="modal-save-status">Simpan Status</button>'+
+          '<button class="btn btn-ghost btn-sm" id="modal-cancel">Tutup</button>'+
+        '</div>'
+      : '<div class="field"><label>Status Saat Ini</label>'+badgeHtml(o.status)+
+        '<span class="field-note" style="margin-top:6px;">Hanya admin yang dapat mengubah status order.</span></div>'+
+        '<div class="modal-foot"><button class="btn btn-ghost btn-sm" id="modal-cancel">Tutup</button></div>';
+
+    modalBody.innerHTML =
+      '<div class="status-track">'+track+'</div>'+
+      '<dl class="detail-grid">'+
+        '<div class="detail-item"><dt>Pelanggan</dt><dd>'+escapeHtml(o.nama)+'</dd></div>'+
+        '<div class="detail-item"><dt>Telepon</dt><dd>'+escapeHtml(o.telepon)+'</dd></div>'+
+        '<div class="detail-item"><dt>Perangkat</dt><dd>'+escapeHtml(o.jenis)+'</dd></div>'+
+        '<div class="detail-item"><dt>Merk / Tipe</dt><dd>'+escapeHtml(o.merk||"—")+'</dd></div>'+
+        '<div class="detail-item full"><dt>Keluhan</dt><dd>'+escapeHtml(o.keluhan)+'</dd></div>'+
+        '<div class="detail-item"><dt>Kelengkapan</dt><dd>'+escapeHtml(o.kelengkapan||"—")+'</dd></div>'+
+        '<div class="detail-item"><dt>Teknisi</dt><dd>'+escapeHtml(o.teknisi||"Belum ditentukan")+'</dd></div>'+
+        '<div class="detail-item"><dt>Estimasi Biaya</dt><dd>'+fmtRupiah(o.estimasi)+'</dd></div>'+
+        '<div class="detail-item"><dt>Tanggal Masuk</dt><dd>'+fmtDateTime(o.createdAt)+'</dd></div>'+
+      '</dl>'+
+      statusControlHtml+
+      '<div style="margin-top:24px;"><dt style="font-family:var(--mono); font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--text-faint); margin-bottom:10px; display:block;">Riwayat Status</dt>'+
+      '<div class="timeline">'+timeline+'</div></div>';
+
+    document.getElementById("modal-cancel").addEventListener("click", closeModal);
+    var saveBtn = document.getElementById("modal-save-status");
+    if(saveBtn){
+      saveBtn.addEventListener("click", async function(){
+        var newStatus = document.getElementById("modal-status-select").value;
+        if(newStatus !== o.status){
+          o.status = newStatus;
+          o.history = o.history || [];
+          o.history.push({status:newStatus, time:Date.now()});
+          await saveOrders();
+          renderOrdersTable();
+          renderDashboard();
+          showToast("Status " + o.id + " diperbarui ke \"" + STATUS_LABEL[newStatus] + "\"");
+        }
+        closeModal();
+      });
+    }
+
+    overlay.classList.add("show");
+  }
+
+  /* ---------- Init ---------- */
+  document.getElementById("year").textContent = new Date().getFullYear();
+  tryRestoreSession();
+})();
+</script>
+</body>
+</html>
